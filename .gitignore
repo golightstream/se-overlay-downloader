@@ -1,0 +1,4 @@
+node_modules/
+dist/
+.se-downloader.json
+*.zip
