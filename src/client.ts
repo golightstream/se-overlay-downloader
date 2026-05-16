@@ -67,7 +67,7 @@ export class SEClient {
 
   async listOverlays(): Promise<SEOverlaySummary[]> {
     const data = await this.request<{ docs: SEOverlaySummary[] }>(`/overlays/${this.channelId}`);
-    return data.docs;
+    return data.docs ?? [];
   }
 
   async getOverlay(overlayId: string): Promise<SEOverlay> {

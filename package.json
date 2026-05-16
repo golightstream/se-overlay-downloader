@@ -13,6 +13,8 @@
     "test": "bun test src/",
     "test:watch": "bun test --watch src/"
   },
+  "files": ["dist", "!dist/**/*.test.js", "!dist/**/*.test.d.ts"],
+  "engines": { "node": ">=18.0.0" },
   "dependencies": {
     "jszip": "^3.10.1"
   },

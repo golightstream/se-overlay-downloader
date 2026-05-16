@@ -279,8 +279,5 @@ export async function packageMediaLibrary(
     onProgress?.(Math.round(((i + 1) / items.length) * 100));
   }
   folder.file('manifest.json', JSON.stringify({ count: items.length, fetched, failed, files: manifest }, null, 2));
-  return zip.generateAsync(
-    { type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } },
-    (meta) => onProgress?.(Math.round(meta.percent)),
-  );
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }

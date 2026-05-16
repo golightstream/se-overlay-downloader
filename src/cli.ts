@@ -78,14 +78,19 @@ async function cmdOverlaysDownload(): Promise<void> {
   for (let i = 0; i < targets.length; i++) {
     const summary = targets[i];
     process.stdout.write(`Downloading (${i + 1}/${targets.length}): ${summary.name ?? summary._id}...`);
-    const full = prefetched ?? await client.getOverlay(summary._id);
-    prefetched = null;
-    const buf = await packageOverlay(full, fetch);
-    const safeName = summary.name?.replace(/[^\w\s.-]/g, '_').trim() ?? summary._id;
-    const outPath = join(dir, `${safeName}.zip`);
-    writeFileSync(outPath, buf);
-    console.log(` ✓ ${outPath}`);
-    summaries.push({ id: summary._id, name: summary.name, file: outPath });
+    try {
+      const full = prefetched ?? await client.getOverlay(summary._id);
+      prefetched = null;
+      const buf = await packageOverlay(full, fetch);
+      const safeName = summary.name?.replace(/[^\w\s.-]/g, '_').trim() ?? summary._id;
+      const outPath = join(dir, `${safeName}.zip`);
+      writeFileSync(outPath, buf);
+      console.log(` ✓ ${outPath}`);
+      summaries.push({ id: summary._id, name: summary.name, file: outPath });
+    } catch (e) {
+      prefetched = null;
+      console.error(` ✗ ${(e as Error).message}`);
+    }
     if (i < targets.length - 1) await new Promise((r) => setTimeout(r, 400));
   }
 
