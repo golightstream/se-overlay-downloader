@@ -157,7 +157,7 @@ async function packageAlert(
     if (av.fieldData !== undefined) {
       zip.file(`${folder}fieldData.json`, JSON.stringify(rewriteMediaUrls(av.fieldData, mediaMap), null, 2));
     }
-    const variations = (av.variations as Record<string, unknown>[] | undefined) ?? [];
+    const variations = Array.isArray(av.variations) ? (av.variations as Record<string, unknown>[]) : [];
     for (let vi = 0; vi < variations.length; vi++) {
       const vr = variations[vi];
       const vs = (vr.settings ?? {}) as Record<string, unknown>;
