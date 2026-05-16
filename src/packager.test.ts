@@ -174,7 +174,7 @@ describe('fetchMedia', () => {
     const mediaMap = new Map<string, string>();
     global.fetch = asFetch(async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0), headers: new Headers() } as unknown as Response));
 
-    await expect(fetchMedia('https://example.com/missing.png', zip, mediaMap, '', fetch)).resolves.toBeUndefined();
+    await fetchMedia('https://example.com/missing.png', zip, mediaMap, '', fetch);
     expect(mediaMap.size).toBe(0);
   });
   test('adds file under a folder prefix', async () => {

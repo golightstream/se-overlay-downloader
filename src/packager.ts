@@ -1,6 +1,5 @@
 // src/packager.ts
 import JSZip from 'jszip';
-import type { SEOverlay, SEWidget, SEMediaItem } from './client.js';
 
 // ----- constants -----
 
@@ -29,11 +28,6 @@ export const ALERT_TYPES = [
   'follower', 'subscriber', 'tip', 'raid', 'cheer',
   'host', 'merch', 'purchase', 'charityCampaignDonation', 'primeSub',
 ] as const;
-
-// Suppress unused import warnings — these types are used by Tasks 5 & 6
-type _SEOverlay = SEOverlay;
-type _SEWidget = SEWidget;
-type _SEMediaItem = SEMediaItem;
 
 // ----- helpers -----
 
