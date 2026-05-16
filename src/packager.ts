@@ -1,6 +1,6 @@
 // src/packager.ts
 import JSZip from 'jszip';
-import type { SEOverlay, SEWidget } from './client.js';
+import type { SEOverlay, SEWidget, SEMediaItem } from './client.js';
 
 // ----- constants -----
 
@@ -235,4 +235,52 @@ export async function packageOverlay(overlay: SEOverlay, fetchFn: typeof fetch):
     }
   }
   return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+}
+
+export async function packageMediaLibrary(
+  items: SEMediaItem[],
+  fetchFn: typeof fetch,
+  onProgress?: (pct: number) => void,
+): Promise<Buffer> {
+  const zip = new JSZip();
+  const folder = zip.folder('media_library')!;
+  const usedNames: Record<string, boolean> = {};
+  const manifest: Array<Record<string, unknown>> = [];
+  let fetched = 0;
+  let failed = 0;
+  onProgress?.(0);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const displayName = it.name ?? it.uuid ?? `file_${i}`;
+    const url = it.url ?? `https://cdn.streamelements.com/uploads/${it.uuid}`;
+    try {
+      const resp = await fetchFn(url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const buf = await resp.arrayBuffer();
+      let nm = sanitize(displayName);
+      if (!/\.[^.]+$/.test(nm)) {
+        const ct = (it.type || (resp.headers.get('content-type') ?? '')).split(';')[0].trim();
+        const ext = CONTENT_TYPE_TO_EXT[ct];
+        if (ext && !nm.endsWith(ext)) nm += ext;
+      }
+      const base = nm.replace(/\.[^.]+$/, '');
+      const ext = (nm.match(/\.[^.]+$/) || [''])[0];
+      let cand = nm;
+      let n = 1;
+      while (usedNames[cand]) cand = `${base}_${n++}${ext}`;
+      usedNames[cand] = true;
+      folder.file(cand, buf);
+      manifest.push({ original: displayName, saved: cand, uuid: it.uuid, size: it.size, type: it.type, url });
+      fetched++;
+    } catch (e) {
+      failed++;
+      manifest.push({ original: displayName, uuid: it.uuid, error: (e as Error).message, url });
+    }
+    onProgress?.(Math.round(((i + 1) / items.length) * 100));
+  }
+  folder.file('manifest.json', JSON.stringify({ count: items.length, fetched, failed, files: manifest }, null, 2));
+  return zip.generateAsync(
+    { type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+    (meta) => onProgress?.(Math.round(meta.percent)),
+  );
 }

@@ -2,15 +2,10 @@
 import { describe, test, expect, beforeEach } from 'bun:test';
 import JSZip from 'jszip';
 import {
-  sanitize,
-  getFilename,
-  looksLikeMediaUrl,
-  collectMediaUrls,
-  rewriteMediaUrls,
-  fetchMedia,
-  packageOverlay,
+  sanitize, getFilename, looksLikeMediaUrl, collectMediaUrls,
+  rewriteMediaUrls, fetchMedia, packageOverlay, packageMediaLibrary,
 } from './packager.js';
-import type { SEOverlay } from './client.js';
+import type { SEOverlay, SEMediaItem } from './client.js';
 
 // Bun's typeof fetch includes a `preconnect` property not present on plain functions.
 // Cast through unknown to assign mock functions to global.fetch.
@@ -323,5 +318,81 @@ describe('packageOverlay', () => {
     const zip = await JSZip.loadAsync(buf);
     const html = await zip.files['widget.html'].async('string');
     expect(html).toBe('<div>hello</div>');
+  });
+});
+
+const MEDIA_ITEMS: SEMediaItem[] = [
+  { _id: 'm1', uuid: 'uuid-1', name: 'logo.png', type: 'image/png', size: 1024 },
+  { _id: 'm2', uuid: 'uuid-2', name: 'alert.mp3', type: 'audio/mpeg', size: 2048 },
+];
+
+describe('packageMediaLibrary', () => {
+  beforeEach(() => {
+    global.fetch = asFetch(async () => ({
+      ok: true,
+      arrayBuffer: async () => new Uint8Array([0, 1, 2]).buffer,
+      headers: new Headers({ 'content-type': 'image/png' }),
+    } as unknown as Response));
+  });
+
+  test('produces a valid ZIP buffer', async () => {
+    const buf = await packageMediaLibrary(MEDIA_ITEMS, fetch);
+    expect(buf).toBeInstanceOf(Buffer);
+    const zip = await JSZip.loadAsync(buf);
+    expect(Object.keys(zip.files).length).toBeGreaterThan(0);
+  });
+
+  test('all files placed under media_library/ folder', async () => {
+    const buf = await packageMediaLibrary(MEDIA_ITEMS, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    const paths = Object.keys(zip.files);
+    for (const p of paths) {
+      if (!zip.files[p].dir) expect(p).toMatch(/^media_library\//);
+    }
+  });
+
+  test('manifest.json contains count, fetched, failed, and files array', async () => {
+    const buf = await packageMediaLibrary(MEDIA_ITEMS, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    const manifest = JSON.parse(await zip.files['media_library/manifest.json'].async('string'));
+    expect(manifest.count).toBe(2);
+    expect(manifest.fetched).toBe(2);
+    expect(manifest.failed).toBe(0);
+    expect(manifest.files).toHaveLength(2);
+    expect(manifest.files[0].original).toBe('logo.png');
+    expect(manifest.files[0].uuid).toBe('uuid-1');
+  });
+
+  test('failed downloads appear in manifest with error field', async () => {
+    global.fetch = asFetch(async () => ({
+      ok: false,
+      status: 404,
+      arrayBuffer: async () => new ArrayBuffer(0),
+      headers: new Headers(),
+    } as unknown as Response));
+    const buf = await packageMediaLibrary(MEDIA_ITEMS, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    const manifest = JSON.parse(await zip.files['media_library/manifest.json'].async('string'));
+    expect(manifest.fetched).toBe(0);
+    expect(manifest.failed).toBe(2);
+    expect(manifest.files[0].error).toBeDefined();
+  });
+
+  test('calls onProgress with 0 at start and 100 at end', async () => {
+    const calls: number[] = [];
+    await packageMediaLibrary(MEDIA_ITEMS, fetch, (pct) => calls.push(pct));
+    expect(calls[0]).toBe(0);
+    expect(calls[calls.length - 1]).toBe(100);
+  });
+
+  test('deduplicates files with the same name', async () => {
+    const dupes: SEMediaItem[] = [
+      { _id: 'm1', uuid: 'u1', name: 'image.png', type: 'image/png', size: 100 },
+      { _id: 'm2', uuid: 'u2', name: 'image.png', type: 'image/png', size: 100 },
+    ];
+    const buf = await packageMediaLibrary(dupes, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    expect(zip.files['media_library/image.png']).toBeDefined();
+    expect(zip.files['media_library/image_1.png']).toBeDefined();
   });
 });
