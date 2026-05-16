@@ -10,8 +10,8 @@
   "scripts": {
     "build": "tsc && node -e \"const fs=require('fs');const f='dist/cli.js';fs.writeFileSync(f,'#!/usr/bin/env node\\n'+fs.readFileSync(f,'utf8'))\" && chmod +x dist/cli.js",
     "dev": "bun run src/cli.ts",
-    "test": "bun test",
-    "test:watch": "bun test --watch"
+    "test": "bun test src/",
+    "test:watch": "bun test --watch src/"
   },
   "dependencies": {
     "jszip": "^3.10.1"
