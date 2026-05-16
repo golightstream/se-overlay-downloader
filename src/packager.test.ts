@@ -1,5 +1,5 @@
 // src/packager.test.ts
-import { describe, test, expect } from 'bun:test';
+import { describe, test, expect, beforeEach } from 'bun:test';
 import JSZip from 'jszip';
 import {
   sanitize,
@@ -8,7 +8,9 @@ import {
   collectMediaUrls,
   rewriteMediaUrls,
   fetchMedia,
+  packageOverlay,
 } from './packager.js';
+import type { SEOverlay } from './client.js';
 
 // Bun's typeof fetch includes a `preconnect` property not present on plain functions.
 // Cast through unknown to assign mock functions to global.fetch.
@@ -188,5 +190,138 @@ describe('fetchMedia', () => {
 
     await fetchMedia('https://example.com/img.png', zip, mediaMap, 'widgets/myWidget/', fetch);
     expect(zip.files['widgets/myWidget/media/img.png']).toBeDefined();
+  });
+});
+
+const WIDGET_VARS = {
+  html: '<div>hello</div>',
+  css: '.x { color: red; }',
+  js: 'console.log("hi");',
+  fields: { myField: { type: 'text', label: 'My Field' } },
+  fieldData: { myField: 'value' },
+};
+
+const SINGLE_WIDGET_OVERLAY: SEOverlay = {
+  _id: 'ovl1',
+  name: 'Test Overlay',
+  type: 'overlay',
+  channel: '12345',
+  createdAt: '2024-01-01T00:00:00Z',
+  updatedAt: '2024-01-01T00:00:00Z',
+  settings: { size: { width: 1920, height: 1080 } },
+  preview: 'https://preview.example.com/img.png',
+  widgets: [{
+    id: 'wgt1',
+    type: 'staticimage',
+    name: 'Test Widget',
+    group: 'default',
+    variables: WIDGET_VARS,
+  }],
+};
+
+const MULTI_WIDGET_OVERLAY: SEOverlay = {
+  ...SINGLE_WIDGET_OVERLAY,
+  _id: 'ovl2',
+  name: 'Multi Widget',
+  widgets: [
+    { id: 'w1', type: 'staticimage', name: 'Widget A', group: 'g', variables: WIDGET_VARS },
+    { id: 'w2', type: 'staticimage', name: 'Widget B', group: 'g', variables: WIDGET_VARS },
+  ],
+};
+
+const ALERT_OVERLAY: SEOverlay = {
+  ...SINGLE_WIDGET_OVERLAY,
+  _id: 'ovl3',
+  name: 'Alert Box',
+  widgets: [{
+    id: 'ab1',
+    type: 'se-widget-alert-box',
+    name: 'Alert Box',
+    group: 'alerts',
+    variables: {
+      follower: {
+        html: '<div>follow</div>',
+        css: '',
+        js: '',
+        fields: {},
+        fieldData: {},
+        variations: [],
+      },
+      subscriber: {
+        html: '<div>sub</div>',
+        css: '',
+        js: '',
+        fields: {},
+        fieldData: {},
+        variations: [{
+          name: 'Tier 2',
+          settings: { html: '<div>tier2</div>', css: '', js: '', fields: {}, fieldData: {} },
+        }],
+      },
+    },
+  }],
+};
+
+describe('packageOverlay', () => {
+  beforeEach(() => {
+    global.fetch = asFetch(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(0), headers: new Headers() } as unknown as Response));
+  });
+
+  test('produces a valid ZIP buffer', async () => {
+    const buf = await packageOverlay(SINGLE_WIDGET_OVERLAY, fetch);
+    expect(buf).toBeInstanceOf(Buffer);
+    const zip = await JSZip.loadAsync(buf);
+    expect(Object.keys(zip.files).length).toBeGreaterThan(0);
+  });
+
+  test('single-widget overlay: files are at root (no widgets/ prefix)', async () => {
+    const buf = await packageOverlay(SINGLE_WIDGET_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    expect(zip.files['overlay_info.json']).toBeDefined();
+    expect(zip.files['overlay_raw.json']).toBeDefined();
+    expect(zip.files['widget_info.json']).toBeDefined();
+    expect(zip.files['widget.html']).toBeDefined();
+    expect(zip.files['widget.css']).toBeDefined();
+    expect(zip.files['widget.js']).toBeDefined();
+    expect(zip.files['fields.json']).toBeDefined();
+    expect(zip.files['fieldData.json']).toBeDefined();
+  });
+
+  test('overlay_info.json contains expected fields', async () => {
+    const buf = await packageOverlay(SINGLE_WIDGET_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    const info = JSON.parse(await zip.files['overlay_info.json'].async('string'));
+    expect(info.id).toBe('ovl1');
+    expect(info.name).toBe('Test Overlay');
+    expect(info.channel).toBe('12345');
+  });
+
+  test('multi-widget overlay: files are under widgets/{name}/', async () => {
+    const buf = await packageOverlay(MULTI_WIDGET_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    expect(zip.files['widgets/Widget A/widget_info.json']).toBeDefined();
+    expect(zip.files['widgets/Widget A/widget.html']).toBeDefined();
+    expect(zip.files['widgets/Widget B/widget_info.json']).toBeDefined();
+  });
+
+  test('alert box widget: per-type subfolders are created', async () => {
+    const buf = await packageOverlay(ALERT_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    expect(zip.files['follower/widget.html']).toBeDefined();
+    expect(zip.files['subscriber/widget.html']).toBeDefined();
+  });
+
+  test('alert box widget: variation subfolders are created', async () => {
+    const buf = await packageOverlay(ALERT_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    expect(zip.files['subscriber/variations/Tier 2_0/widget.html']).toBeDefined();
+    expect(zip.files['subscriber/variations/Tier 2_0/variation_info.json']).toBeDefined();
+  });
+
+  test('widget.html content matches variables.html', async () => {
+    const buf = await packageOverlay(SINGLE_WIDGET_OVERLAY, fetch);
+    const zip = await JSZip.loadAsync(buf);
+    const html = await zip.files['widget.html'].async('string');
+    expect(html).toBe('<div>hello</div>');
   });
 });

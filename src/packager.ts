@@ -1,5 +1,6 @@
 // src/packager.ts
 import JSZip from 'jszip';
+import type { SEOverlay, SEWidget } from './client.js';
 
 // ----- constants -----
 
@@ -126,4 +127,112 @@ export async function fetchMedia(
   } catch (e) {
     console.warn(`SE-DL: failed to fetch ${url}: ${(e as Error).message}`);
   }
+}
+
+// ----- overlay packaging -----
+
+async function packageAlert(
+  zip: JSZip,
+  vars: Record<string, unknown>,
+  folderBase: string,
+  fetchFn: typeof fetch,
+): Promise<void> {
+  for (const alertType of ALERT_TYPES) {
+    const av = vars[alertType] as Record<string, unknown> | undefined;
+    if (!av) continue;
+    const folder = `${folderBase}${alertType}/`;
+    const mediaMap = new Map<string, string>();
+    if (av.html !== undefined) zip.file(`${folder}widget.html`, String(av.html));
+    if (av.css !== undefined) zip.file(`${folder}widget.css`, String(av.css));
+    if (av.js !== undefined) zip.file(`${folder}widget.js`, String(av.js));
+    if (av.fields !== undefined) zip.file(`${folder}fields.json`, JSON.stringify(av.fields, null, 2));
+    const fdUrls = collectMediaUrls(av.fieldData);
+    if (av.graphics && typeof av.graphics === 'object' && (av.graphics as Record<string, unknown>).src) {
+      fdUrls.add(String((av.graphics as Record<string, unknown>).src));
+    }
+    if (av.audio && typeof av.audio === 'object' && (av.audio as Record<string, unknown>).src) {
+      fdUrls.add(String((av.audio as Record<string, unknown>).src));
+    }
+    for (const u of fdUrls) await fetchMedia(u, zip, mediaMap, folder, fetchFn);
+    if (av.fieldData !== undefined) {
+      zip.file(`${folder}fieldData.json`, JSON.stringify(rewriteMediaUrls(av.fieldData, mediaMap), null, 2));
+    }
+    const variations = (av.variations as Record<string, unknown>[] | undefined) ?? [];
+    for (let vi = 0; vi < variations.length; vi++) {
+      const vr = variations[vi];
+      const vs = (vr.settings ?? {}) as Record<string, unknown>;
+      const vname = `${sanitize(String(vr.name ?? `var${vi}`))}_${vi}`;
+      const vf = `${folder}variations/${vname}/`;
+      const vm = new Map<string, string>();
+      if (vs.html !== undefined) zip.file(`${vf}widget.html`, String(vs.html));
+      if (vs.css !== undefined) zip.file(`${vf}widget.css`, String(vs.css));
+      if (vs.js !== undefined) zip.file(`${vf}widget.js`, String(vs.js));
+      if (vs.fields !== undefined) zip.file(`${vf}fields.json`, JSON.stringify(vs.fields, null, 2));
+      const vfUrls = collectMediaUrls(vs.fieldData);
+      for (const u of vfUrls) await fetchMedia(u, zip, vm, vf, fetchFn);
+      if (vs.fieldData !== undefined) {
+        zip.file(`${vf}fieldData.json`, JSON.stringify(rewriteMediaUrls(vs.fieldData, vm), null, 2));
+      }
+      zip.file(`${vf}variation_info.json`, JSON.stringify({ name: vr.name, index: vi }, null, 2));
+    }
+  }
+}
+
+async function packageRegularWidget(
+  zip: JSZip,
+  widget: SEWidget,
+  folderBase: string,
+  fetchFn: typeof fetch,
+): Promise<void> {
+  const mediaMap = new Map<string, string>();
+  const urls = collectMediaUrls(widget);
+  for (const u of urls) await fetchMedia(u, zip, mediaMap, folderBase, fetchFn);
+  const rewritten = rewriteMediaUrls(widget, mediaMap) as SEWidget;
+  zip.file(`${folderBase}widget_data.json`, JSON.stringify(rewritten, null, 2));
+  const wvars = (widget.variables ?? {}) as Record<string, unknown>;
+  if (wvars.html !== undefined) zip.file(`${folderBase}widget.html`, String(wvars.html));
+  if (wvars.css !== undefined) zip.file(`${folderBase}widget.css`, String(wvars.css));
+  if (wvars.js !== undefined) zip.file(`${folderBase}widget.js`, String(wvars.js));
+  if (wvars.fields !== undefined) zip.file(`${folderBase}fields.json`, JSON.stringify(wvars.fields, null, 2));
+  if (wvars.fieldData !== undefined) {
+    zip.file(`${folderBase}fieldData.json`, JSON.stringify(rewriteMediaUrls(wvars.fieldData, mediaMap), null, 2));
+  }
+  if (mediaMap.size > 0) {
+    const idx: Record<string, string> = {};
+    for (const [orig, local] of mediaMap) idx[orig] = `media/${local}`;
+    zip.file(`${folderBase}media_index.json`, JSON.stringify(idx, null, 2));
+  }
+}
+
+export async function packageOverlay(overlay: SEOverlay, fetchFn: typeof fetch): Promise<Buffer> {
+  const zip = new JSZip();
+  zip.file('overlay_info.json', JSON.stringify({
+    id: overlay._id,
+    name: overlay.name,
+    type: overlay.type,
+    settings: overlay.settings,
+    createdAt: overlay.createdAt,
+    updatedAt: overlay.updatedAt,
+    channel: overlay.channel,
+    preview: overlay.preview,
+  }, null, 2));
+  zip.file('overlay_raw.json', JSON.stringify(overlay, null, 2));
+  const widgets = overlay.widgets ?? [];
+  const usedNames: Record<string, boolean> = {};
+  for (let wi = 0; wi < widgets.length; wi++) {
+    const w = widgets[wi];
+    const rawName = w.name ?? w.type ?? `widget${wi}`;
+    let key = sanitize(rawName);
+    let n = 1;
+    while (usedNames[key]) key = `${sanitize(rawName)}_${n++}`;
+    usedNames[key] = true;
+    const prefix = widgets.length > 1 ? `widgets/${key}/` : '';
+    zip.file(`${prefix}widget_info.json`, JSON.stringify({ id: w.id, type: w.type, name: w.name, group: w.group, index: wi }, null, 2));
+    if (w.type === 'se-widget-alert-box') {
+      await packageAlert(zip, w.variables ?? {}, prefix, fetchFn);
+    } else {
+      await packageRegularWidget(zip, w, prefix, fetchFn);
+    }
+  }
+  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
 }
