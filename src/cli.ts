@@ -2,7 +2,7 @@
 // src/cli.ts
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SEClient, SEApiError } from './client.js';
+import { SEClient, SEApiError, type SEOverlay } from './client.js';
 import { packageOverlay, packageMediaLibrary } from './packager.js';
 
 // ----- arg helpers -----
@@ -61,6 +61,7 @@ async function cmdOverlaysDownload(): Promise<void> {
   mkdirSync(dir, { recursive: true });
 
   let targets: Array<{ _id: string; name: string }>;
+  let prefetched: SEOverlay | null = null;
   if (hasFlag('--all')) {
     targets = await client.listOverlays();
   } else {
@@ -69,15 +70,16 @@ async function cmdOverlaysDownload(): Promise<void> {
       console.error('Error: provide --id <overlayId> or --all');
       process.exit(2);
     }
-    const ov = await client.getOverlay(id);
-    targets = [ov];
+    prefetched = await client.getOverlay(id);
+    targets = [prefetched];
   }
 
   const summaries: Array<{ id: string; name: string; file: string }> = [];
   for (let i = 0; i < targets.length; i++) {
     const summary = targets[i];
     process.stdout.write(`Downloading (${i + 1}/${targets.length}): ${summary.name ?? summary._id}...`);
-    const full = await client.getOverlay(summary._id);
+    const full = prefetched ?? await client.getOverlay(summary._id);
+    prefetched = null;
     const buf = await packageOverlay(full, fetch);
     const safeName = summary.name?.replace(/[^\w\s.-]/g, '_').trim() ?? summary._id;
     const outPath = join(dir, `${safeName}.zip`);
