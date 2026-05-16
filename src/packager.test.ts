@@ -380,7 +380,7 @@ describe('packageMediaLibrary', () => {
 
   test('calls onProgress with 0 at start and 100 at end', async () => {
     const calls: number[] = [];
-    await packageMediaLibrary(MEDIA_ITEMS, fetch, (pct) => calls.push(pct));
+    await packageMediaLibrary(MEDIA_ITEMS, fetch, (pct: number) => calls.push(pct));
     expect(calls[0]).toBe(0);
     expect(calls[calls.length - 1]).toBe(100);
   });
