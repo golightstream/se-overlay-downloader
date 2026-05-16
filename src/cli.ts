@@ -29,7 +29,7 @@ function resolveJwt(): string {
   if (fromFlag) return fromFlag;
   if (process.env.SE_JWT) return process.env.SE_JWT;
   try {
-    const cfg = JSON.parse(readFileSync('.se-downloader.json', 'utf8')) as { jwt?: string };
+    const cfg = JSON.parse(readFileSync('.se-overlay-downloader.json', 'utf8')) as { jwt?: string };
     if (cfg.jwt) return cfg.jwt;
   } catch { /* config file is optional */ }
   console.error(
@@ -37,7 +37,7 @@ function resolveJwt(): string {
     'Provide it via:\n' +
     '  --jwt <token>\n' +
     '  SE_JWT environment variable\n' +
-    '  .se-downloader.json → { "jwt": "eyJ..." }'
+    '  .se-overlay-downloader.json → { "jwt": "eyJ..." }'
   );
   process.exit(1);
 }
@@ -132,11 +132,11 @@ async function main(): Promise<void> {
 
   console.error(
     'Usage:\n' +
-    '  se-downloader overlays list [--json]\n' +
-    '  se-downloader overlays download (--id <id> | --all) [--out <dir>] [--json]\n' +
-    '  se-downloader media download [--type image|audio|video] [--out <dir>]\n' +
+    '  se-overlay-downloader overlays list [--json]\n' +
+    '  se-overlay-downloader overlays download (--id <id> | --all) [--out <dir>] [--json]\n' +
+    '  se-overlay-downloader media download [--type image|audio|video] [--out <dir>]\n' +
     '\nAuth (in order of precedence):\n' +
-    '  --jwt <token>  |  SE_JWT env var  |  .se-downloader.json { "jwt": "..." }'
+    '  --jwt <token>  |  SE_JWT env var  |  .se-overlay-downloader.json { "jwt": "..." }'
   );
   process.exit(1);
 }

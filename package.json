@@ -1,11 +1,11 @@
 {
-  "name": "se-downloader",
+  "name": "se-overlay-downloader",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "se-downloader": "./dist/cli.js"
+    "se-overlay-downloader": "./dist/cli.js"
   },
   "scripts": {
     "build": "tsc && chmod +x dist/cli.js",

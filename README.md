@@ -1,4 +1,4 @@
-# se-downloader
+# se-overlay-downloader
 
 A TypeScript npm package and CLI for downloading [StreamElements](https://streamelements.com) overlays and media library files. Reverse-engineers the SE Overlay Downloader v5 browser bookmarklet into a Node.js library, so you can download your overlays and media programmatically without a browser.
 
@@ -18,15 +18,15 @@ A TypeScript npm package and CLI for downloading [StreamElements](https://stream
 ## Installation
 
 ```sh
-npm install se-downloader
+npm install se-overlay-downloader
 # or
-bun add se-downloader
+bun add se-overlay-downloader
 ```
 
 Run once without installing:
 
 ```sh
-npx se-downloader overlays list
+npx se-overlay-downloader overlays list
 ```
 
 ## Authentication
@@ -35,15 +35,15 @@ Every command requires a StreamElements JWT. The CLI resolves it in this order:
 
 1. `--jwt <token>` flag
 2. `SE_JWT` environment variable
-3. `.se-downloader.json` file in the current directory
+3. `.se-overlay-downloader.json` file in the current directory
 
-**Config file format** (`.se-downloader.json`):
+**Config file format** (`.se-overlay-downloader.json`):
 
 ```json
 { "jwt": "eyJ..." }
 ```
 
-> The `.se-downloader.json` file is gitignored by default. Do not commit your JWT.
+> The `.se-overlay-downloader.json` file is gitignored by default. Do not commit your JWT.
 
 To obtain your JWT: open the StreamElements dashboard in a browser, open DevTools, go to Application > Local Storage, and copy the value of `se_token`.
 
@@ -52,7 +52,7 @@ To obtain your JWT: open the StreamElements dashboard in a browser, open DevTool
 ### List overlays
 
 ```sh
-se-downloader overlays list [--jwt <token>] [--json]
+se-overlay-downloader overlays list [--jwt <token>] [--json]
 ```
 
 Prints each overlay name and ID. `--json` emits the raw API array.
@@ -60,13 +60,13 @@ Prints each overlay name and ID. `--json` emits the raw API array.
 ### Download a single overlay
 
 ```sh
-se-downloader overlays download --id <overlayId> [--out <dir>] [--jwt <token>] [--json]
+se-overlay-downloader overlays download --id <overlayId> [--out <dir>] [--jwt <token>] [--json]
 ```
 
 ### Download all overlays
 
 ```sh
-se-downloader overlays download --all [--out <dir>] [--jwt <token>] [--json]
+se-overlay-downloader overlays download --all [--out <dir>] [--jwt <token>] [--json]
 ```
 
 `--out` sets the output directory (default: `./se-downloads`). `--json` prints a summary array of `{ id, name, file }` objects when done.
@@ -74,7 +74,7 @@ se-downloader overlays download --all [--out <dir>] [--jwt <token>] [--json]
 ### Download the media library
 
 ```sh
-se-downloader media download [--type image|audio|video] [--out <dir>] [--jwt <token>]
+se-overlay-downloader media download [--type image|audio|video] [--out <dir>] [--jwt <token>]
 ```
 
 Downloads all files from your SE media library into a single ZIP named `se-media-library-<ISO-timestamp>.zip`. `--type` restricts the download to one MIME category.
@@ -154,7 +154,7 @@ Failed downloads are non-fatal: they appear in `manifest.json` with an `error` f
 ### `SEClient`
 
 ```ts
-import { SEClient } from 'se-downloader';
+import { SEClient } from 'se-overlay-downloader';
 
 const client = new SEClient(process.env.SE_JWT);
 
@@ -181,7 +181,7 @@ for await (const item of client.listMedia({ type: 'image' })) {
 ### `packageOverlay`
 
 ```ts
-import { SEClient, packageOverlay } from 'se-downloader';
+import { SEClient, packageOverlay } from 'se-overlay-downloader';
 import { writeFileSync } from 'node:fs';
 
 const client = new SEClient(process.env.SE_JWT);
@@ -196,7 +196,7 @@ writeFileSync('my-overlay.zip', zip);
 ### `packageMediaLibrary`
 
 ```ts
-import { SEClient, packageMediaLibrary } from 'se-downloader';
+import { SEClient, packageMediaLibrary } from 'se-overlay-downloader';
 import { writeFileSync } from 'node:fs';
 
 const client = new SEClient(process.env.SE_JWT);
@@ -214,7 +214,7 @@ writeFileSync('media-library.zip', zip);
 ### Auth utilities
 
 ```ts
-import { cleanToken, decodeJwt, validateJwt } from 'se-downloader';
+import { cleanToken, decodeJwt, validateJwt } from 'se-overlay-downloader';
 
 // Strip "Bearer " prefix and quotes, return clean token
 const token = cleanToken('Bearer eyJ...');
@@ -238,7 +238,7 @@ import type {
   SEMediaItem,
   JwtPayload,
   AuthInfo,
-} from 'se-downloader';
+} from 'se-overlay-downloader';
 ```
 
 ## Development

@@ -1,6 +1,6 @@
 node_modules/
 dist/
-.se-downloader.json
+.se-overlay-downloader.json
 *.zip
 .claude
 .playwright-mcp/
